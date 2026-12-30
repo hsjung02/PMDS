@@ -12,7 +12,7 @@ from pmds.matrix import (
     TaskVelocity,
     _inner,
 )
-from pmds.pmds import PMDS
+from pmds.pmds import PMDS, Space
 
 # Default phase coupling gain (1/s). When one subsystem is held while the other
 # tracks its command ideally, the leading phase approaches 1 / K_S seconds ahead.
@@ -73,8 +73,11 @@ class ToolPMDS:
         weight=None,
         projection_eps: Scalar = EPS,
         full_contraction: bool = False,
+        space: Space = "se3",
     ) -> None:
-        self._pmds = PMDS(demo, dt=dt, k=k, weight=weight, projection_eps=projection_eps)
+        self._pmds = PMDS(demo, dt=dt, k=k, weight=weight, projection_eps=projection_eps, space=space)
+        self.space: Space = self._pmds.space
+        self.dim: int = self._pmds.dim
         self.dt = self._pmds.dt
         self.duration = self._pmds.duration
         self.k = float(k)

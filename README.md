@@ -37,17 +37,18 @@ Notebook: [`examples/pmds_quickstart.ipynb`](examples/pmds_quickstart.ipynb)
 
 ## PMDS
 
-`PMDS` takes SE(3) poses `(N, 4, 4)` (meters) and sample interval `dt` (seconds). Body twists are `[vx, vy, vz, wx, wy, wz]` (`m/s`, `rad/s`).
+`PMDS` supports both SE(3) poses (`space="se3"`, default, shape `(N, 4, 4)`, body twists `[vx, vy, vz, wx, wy, wz]`) and $`d`$-dimensional Euclidean trajectories (`space="euclidean"`, shape `(N, d)`).
 
 ```python
 import numpy as np
 from pmds import DEFAULT_SE3_WEIGHT, PMDS
 from pmds.geometry import MatrixExp6
 
+# SE(3)
 points = np.repeat(np.eye(4)[None], 201, axis=0)
 points[:, 0, 3] = np.linspace(0.0, 0.4, 201)
 
-model = PMDS(points, dt=0.01, k=2.0, weight=DEFAULT_SE3_WEIGHT)
+model = PMDS(points, dt=0.01, k=2.0, weight=DEFAULT_SE3_WEIGHT, space="se3")
 T = points[0].copy()
 model.reset(T)
 
@@ -56,6 +57,14 @@ for _ in range(400):
     V_actual = V_cmd
     model.update_phase(T, V_actual, 0.005)
     T = T @ MatrixExp6(V_actual * 0.005)
+
+# Euclidean R^d
+points_2d = np.column_stack([np.linspace(0.0, 0.4, 201), np.zeros(201)])
+model_euc = PMDS(points_2d, dt=0.01, k=2.0, space="euclidean")
+x = points_2d[0].copy()
+model_euc.reset(x)
+v_cmd = model_euc.gvf(x)
+model_euc.update_phase(x, v_cmd, 0.005)
 ```
 
 ## ToolPMDS

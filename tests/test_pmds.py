@@ -219,3 +219,99 @@ def test_stopgo_demonstrated_pause_advances_phase_while_stationary():
     for _ in range(50):
         field.update_phase(T_hold, np.zeros(6), dt)
     assert field.phase - s_before == pytest.approx(50 * dt, abs=1e-9)
+
+
+@pytest.mark.parametrize("dim", [1, 2, 3, 7])
+def test_euclidean_replay_hold_reversal_and_pause(dim):
+    dt = 0.05
+    n_move, n_pause = 20, 10
+    p0 = np.zeros(dim)
+    p1 = np.arange(1, dim + 1, dtype=float) * 0.2
+    seg1 = np.linspace(p0, p1, n_move + 1)
+    pause = np.repeat(p1[None], n_pause, axis=0)
+    seg2 = np.linspace(p1, 2.0 * p1, n_move + 1)[1:]
+    demo = np.vstack([seg1, pause, seg2])
+
+    model = PMDS(demo, dt=dt, k=2.0, space="euclidean")
+    assert model.space == "euclidean" and model.dim == dim
+    assert model.reset(demo[0]) == 0.0
+
+    # Ideal replay reaches goal and final phase
+    x = demo[0].copy()
+    for _ in range(len(demo) - 1):
+        v = model.gvf(x)
+        model.update_phase(x, v, dt)
+        x = x + v * dt
+    assert model.phase == pytest.approx(model.duration, abs=1e-9)
+    np.testing.assert_allclose(x, demo[-1], atol=1e-12)
+
+    # Hold during moving segment freezes phase; reverse decreases phase
+    model.s = 0.5
+    x_mid = model.reference
+    assert model.update_phase(x_mid, np.zeros(dim), dt) == pytest.approx(0.5)
+    assert model.update_phase(x_mid, -model.mvf(x_mid), dt) == pytest.approx(0.5 - dt)
+
+    # Demonstrated pause advances phase at unit rate even when V = 0
+    model.s = (n_move + 2) * dt
+    assert model.update_phase(p1, np.zeros(dim), dt) == pytest.approx((n_move + 3) * dt)
+
+
+def test_euclidean_3d_matches_fixed_orientation_se3_and_general_spd_weight():
+    dt = 0.01
+    u = np.linspace(0.0, 1.0, 101)
+    pts_3d = np.stack([0.4 * np.cos(2 * np.pi * u), 0.3 * np.sin(4 * np.pi * u), 0.1 * u], axis=1)
+    pts_se3 = np.repeat(np.eye(4)[None], len(pts_3d), axis=0)
+    pts_se3[:, :3, 3] = pts_3d
+
+    # Isotropic position weight: fixed-orientation SE(3) has zero rotational coupling (eta x c*eta = 0),
+    # so Euclidean PMDS and SE(3) PMDS agree to machine precision at every step.
+    m_euc = PMDS(pts_3d, dt=dt, k=2.5, weight=[1.0, 1.0, 1.0], space="euclidean")
+    m_se3 = PMDS(pts_se3, dt=dt, k=2.5, weight=DEFAULT_SE3_WEIGHT, space="se3")
+
+    x0 = pts_3d[15] + np.array([0.07, -0.05, 0.03])
+    T0 = np.eye(4)
+    T0[:3, 3] = x0
+    assert m_euc.reset(x0) == pytest.approx(m_se3.reset(T0))
+
+    x = x0.copy()
+    T = T0.copy()
+    for step in range(40):
+        v_euc = m_euc.gvf(x)
+        v_se3 = m_se3.gvf(T)
+        np.testing.assert_allclose(v_euc, v_se3[:3], atol=1e-13)
+        np.testing.assert_allclose(v_se3[3:], np.zeros(3), atol=1e-13)
+
+        v_act = 0.8 * v_euc if step % 5 != 0 else -0.4 * v_euc
+        V_act = np.r_[v_act, np.zeros(3)]
+        assert m_euc.update_phase(x, v_act, dt) == pytest.approx(m_se3.update_phase(T, V_act, dt), abs=1e-13)
+        x = x + v_act * dt
+        T = T @ MatrixExp6(V_act * dt)
+        np.testing.assert_allclose(x, T[:3, 3], atol=1e-13)
+
+    # General anisotropic SPD weight in R^3: cvf is strictly W-orthogonal to mvf.
+    W_pos = np.array([[2.0, 0.3, -0.1], [0.3, 1.5, 0.2], [-0.1, 0.2, 1.2]])
+    m_aniso = PMDS(pts_3d, dt=dt, k=2.5, weight=W_pos, space="euclidean")
+    m_aniso.reset(x0)
+    mvf = m_aniso.mvf(x0)
+    cvf = m_aniso.cvf(x0)
+    assert _inner(mvf, cvf, W_pos) == pytest.approx(0.0, abs=1e-13)
+    np.testing.assert_allclose(m_aniso.gvf(x0), mvf + 2.5 * cvf, atol=1e-14)
+
+
+def test_space_validation_and_shape_checks():
+    pts_2d = np.array([[0.0, 0.0], [1.0, 0.0]])
+    pts_se3 = np.repeat(np.eye(4)[None], 2, axis=0)
+
+    with pytest.raises(ValueError, match="space"):
+        PMDS(pts_se3, space="so3")
+    with pytest.raises(ValueError, match="space='euclidean'"):
+        PMDS(pts_2d, space="se3")
+    with pytest.raises(ValueError, match="space='euclidean'"):
+        PMDS(pts_se3, space="euclidean")
+
+    model = PMDS(pts_2d, dt=0.1, space="euclidean")
+    with pytest.raises(ValueError, match="expected state"):
+        model.gvf(np.zeros(3))
+    with pytest.raises(ValueError, match="expected state"):
+        model.reset(np.eye(4))
+

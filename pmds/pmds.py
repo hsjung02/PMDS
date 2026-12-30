@@ -1,4 +1,6 @@
-"""Phase-Modulated Dynamical System (PMDS) on SE(3)."""
+"""Phase-Modulated Dynamical System (PMDS) on SE(3) and Euclidean R^d."""
+
+from typing import Literal
 
 import numpy as np
 
@@ -22,21 +24,26 @@ from pmds.matrix import (
     _perp,
 )
 
+Space = Literal["se3", "euclidean"]
+
 
 class PMDS:
-    """Single-demonstration Phase-Modulated Dynamical System on SE(3).
+    """Single-demonstration Phase-Modulated Dynamical System on SE(3) or Euclidean R^d.
 
-    Follows a demonstrated pose trajectory ``demo`` of shape ``(N, 4, 4)``
-    sampled every ``dt`` seconds. Body twists follow the linear-first
-    convention ``[vx, vy, vz, wx, wy, wz]`` in ``[m/s, rad/s]``.
+    Follows a demonstrated trajectory ``demo`` sampled every ``dt`` seconds:
+
+    - ``space="se3"`` (default): ``demo`` has shape ``(N, 4, 4)`` in SE(3) and
+      velocities are body twists ``[vx, vy, vz, wx, wy, wz]`` in ``[m/s, rad/s]``.
+    - ``space="euclidean"``: ``demo`` has shape ``(N, d)`` in R^d and
+      velocities are d-dimensional Euclidean vectors.
 
     Typical control loop::
 
-        model.reset(T0)
+        model.reset(X0)
         for step in ...:
-            V_cmd = model.gvf(T)
-            # Execute motion on the robot / simulator to obtain actual body twist V_actual
-            model.update_phase(T, V_actual, dt_control)
+            V_cmd = model.gvf(X)
+            # Execute motion on the robot / simulator to obtain actual velocity V_actual
+            model.update_phase(X, V_actual, dt_control)
     """
 
     def __init__(
@@ -46,21 +53,40 @@ class PMDS:
         k: float = 1.0,
         weight=None,
         projection_eps: float = EPS,
+        space: Space = "se3",
     ) -> None:
-        """Create a PMDS field from a sequence of SE(3) poses.
+        """Create a PMDS model from a sequence of poses or Euclidean points.
 
-        ``weight=None`` uses the 6x6 identity metric. ``projection_eps``
-        thresholds the squared weighted tangent speed ``<mvf, mvf>_W`` and
-        governs both perpendicular projection in ``cvf`` and the zero-tangent
-        unit-rate continuation branch in ``update_phase``.
+        ``weight=None`` uses the identity metric of size ``dim`` (6 for SE(3),
+        ``d`` for R^d). ``projection_eps`` thresholds the squared weighted
+        tangent speed ``<mvf, mvf>_W`` and governs both perpendicular projection
+        in ``cvf`` and the zero-tangent unit-rate continuation branch in
+        ``update_phase``.
         """
+        if not isinstance(space, str):
+            raise ValueError("space must be 'se3' or 'euclidean'")
+        space_norm = space.lower()
+        if space_norm not in ("se3", "euclidean"):
+            raise ValueError(f"space must be 'se3' or 'euclidean', got {space!r}")
+        self.space: Space = space_norm  # type: ignore[assignment]
+
         points = np.asarray(demo, dtype=float)
-        if points.ndim != 3 or points.shape[1:] != (4, 4) or len(points) < 2:
-            raise ValueError(
-                f"demo must be an array of at least 2 poses with shape (N, 4, 4), got {points.shape}"
-            )
+        if self.space == "se3":
+            if points.ndim != 3 or points.shape[1:] != (4, 4) or len(points) < 2:
+                hint = " (pass space='euclidean' for (N, d) Euclidean trajectories)" if points.ndim == 2 else ""
+                raise ValueError(
+                    f"for space='se3', demo must have shape (N, 4, 4) with N >= 2, got {points.shape}{hint}"
+                )
+            self.dim = 6
+        else:
+            if points.ndim != 2 or points.shape[1] < 1 or len(points) < 2:
+                raise ValueError(
+                    f"for space='euclidean', demo must have shape (N, d) with N >= 2 and d >= 1, got {points.shape}"
+                )
+            self.dim = int(points.shape[1])
+
         if not np.all(np.isfinite(points)):
-            raise ValueError("demo poses must be finite")
+            raise ValueError("demo points must be finite")
 
         self.dt = float(dt)
         if not np.isfinite(self.dt) or self.dt <= 0.0:
@@ -75,7 +101,7 @@ class PMDS:
             raise ValueError("projection_eps must be finite and positive")
 
         self.points = points.copy()
-        self.weight = _as_pd_weight(weight, 6)
+        self.weight = _as_pd_weight(weight, self.dim)
         self.weight_inverse = np.linalg.inv(self.weight)
 
         self.points_length = len(points) - 1
@@ -90,19 +116,28 @@ class PMDS:
         self.inverse_function = TransInv
         self.adjoint_function = Adjoint
 
-        self._delta = np.stack(
-            [
-                np.zeros(6)
-                if np.array_equal(start, end)
-                else self.log_function(self.inverse_function(start) @ end)
-                for start, end in zip(points[:-1], points[1:])
-            ]
-        )
+        if self.space == "se3":
+            self._delta = np.stack(
+                [
+                    np.zeros(6)
+                    if np.array_equal(start, end)
+                    else self.log_function(self.inverse_function(start) @ end)
+                    for start, end in zip(points[:-1], points[1:])
+                ]
+            )
+        else:
+            self._delta = points[1:] - points[:-1]
 
-        self.last_error = np.zeros(6)
+        self.last_error = np.zeros(self.dim)
+
+    def _as_euclidean_state(self, X: TaskPosition) -> TaskPosition:
+        arr = np.asarray(X, dtype=float)
+        if arr.shape != (self.dim,):
+            raise ValueError(f"expected state of shape ({self.dim},) for space='euclidean', got {arr.shape}")
+        return arr
 
     def reset(self, T: TaskPosition | None = None) -> Phase:
-        """Reset phase to 0.0, or to the nearest demonstrated pose to ``T``."""
+        """Reset phase to 0.0, or to the nearest demonstrated state to ``T``."""
         if T is None:
             self.s = 0.0
         else:
@@ -111,9 +146,13 @@ class PMDS:
         return self.s
 
     def set_s_from_point(self, T: TaskPosition) -> Phase:
-        """Set phase to the demonstrated sample minimizing weighted SE(3) error."""
-        Tinv = self.inverse_function(T)
-        errors = MatrixLog6_batch(np.einsum("ij,njk->nik", Tinv, self.points))
+        """Set phase to the demonstrated sample minimizing weighted error."""
+        if self.space == "se3":
+            Tinv = self.inverse_function(T)
+            errors = MatrixLog6_batch(np.einsum("ij,njk->nik", Tinv, self.points))
+        else:
+            x = self._as_euclidean_state(T)
+            errors = self.points - x
         costs = np.einsum("ni,ij,nj->n", errors, self.weight, errors)
         self.s = float(min(int(np.argmin(costs)) * self.dt, self.duration))
 
@@ -122,8 +161,8 @@ class PMDS:
     def set_reference_stop(self, phase: Phase | None) -> None:
         """Stop the reference at a pending phase boundary, in demonstration seconds.
 
-        At/beyond this phase the reference pose is fixed and its tangent is
-        zero, so the contracting field regulates the full pose error. ``None``
+        At/beyond this phase the reference state is fixed and its tangent is
+        zero, so the contracting field regulates the full state error. ``None``
         resumes the full reference. Call between completed control intervals,
         before computing a new field.
         """
@@ -145,8 +184,9 @@ class PMDS:
 
     def _phase_pose(self) -> TaskPosition:
         index, factor = self._index()
-
-        return self.points[index] @ self.exp_function(factor * self._delta[index])
+        if self.space == "se3":
+            return self.points[index] @ self.exp_function(factor * self._delta[index])
+        return self.points[index] + factor * self._delta[index]
 
     def _phase_twist(self) -> TaskVelocity:
         if (
@@ -154,13 +194,16 @@ class PMDS:
             or self.s >= self.duration - 1e-14
             or (self._reference_stop is not None and self.s >= self._reference_stop)
         ):
-            return np.zeros(6)
+            return np.zeros(self.dim)
         index, _ = self._index()
 
         return self._delta[index] / self.dt
 
     def _error(self, T: TaskPosition, desired: TaskPosition | None = None) -> TaskError:
-        return self.inverse_function(T) @ (self._phase_pose() if desired is None else desired)
+        ref = self._phase_pose() if desired is None else desired
+        if self.space == "se3":
+            return self.inverse_function(T) @ ref
+        return self._as_euclidean_state(ref) - self._as_euclidean_state(T)
 
     def mvf(
         self,
@@ -168,15 +211,23 @@ class PMDS:
         *,
         reference: tuple[TaskPosition, TaskVelocity] | None = None,
     ) -> TaskVelocity:
-        """Transport the reference body tangent (6,) to ``T`` (4, 4).
+        """Transport the reference tangent to ``T``.
 
-        A supplied ``(pose, body_tangent)`` pair replaces the recorded sample
-        for this evaluation only. Tangents are per second of demonstrated phase.
+        A supplied ``(state, tangent)`` pair replaces the recorded sample for
+        this evaluation only. Tangents are per second of demonstrated phase.
         """
+        if self.space == "se3":
+            if reference is None:
+                return self.adjoint_function(self._error(T)) @ self._phase_twist()
+            desired, tangent = reference
+            return self.adjoint_function(self._error(T, desired)) @ tangent
+
+        # In Euclidean R^d (Abelian Lie group), Ad_E = I_d.
+        self._as_euclidean_state(T)
         if reference is None:
-            return self.adjoint_function(self._error(T)) @ self._phase_twist()
-        desired, tangent = reference
-        return self.adjoint_function(self._error(T, desired)) @ tangent
+            return self._phase_twist().copy()
+        _, tangent = reference
+        return np.asarray(tangent, dtype=float).copy()
 
     def spring(
         self,
@@ -184,10 +235,14 @@ class PMDS:
         *,
         reference: tuple[TaskPosition, TaskVelocity] | None = None,
     ) -> TaskVelocity:
-        """Full-space Riemannian gradient ``W^{-1} dexp_e^{-T} W e`` toward the reference."""
-        error_matrix = self._error(T, None if reference is None else reference[0])
-        error = self.log_function(error_matrix)
-        return self.weight_inverse @ self.dexp_inverse_function(error).T @ self.weight @ error
+        """Full-space Riemannian gradient toward the reference."""
+        desired = None if reference is None else reference[0]
+        if self.space == "se3":
+            error_matrix = self._error(T, desired)
+            error = self.log_function(error_matrix)
+            return self.weight_inverse @ self.dexp_inverse_function(error).T @ self.weight @ error
+        # In Euclidean R^d, dexp_e^{-1} = I_d so W^{-1} I_d^T W e = e = x_d - x.
+        return self._error(T, desired)
 
     def cvf(
         self,
@@ -205,7 +260,7 @@ class PMDS:
         return _perp(spring, mvf, self.weight, eps=self.projection_eps)
 
     def gvf(self, T: TaskPosition) -> TaskVelocity:
-        """Return the guiding body twist ``mvf(T) + k * cvf(T)`` without advancing phase."""
+        """Return the guiding velocity ``mvf(T) + k * cvf(T)`` without advancing phase."""
         mvf = self.mvf(T)
         cvf = self.cvf(T, mvf)
         self.last_error = cvf.copy()
@@ -218,7 +273,7 @@ class PMDS:
         V: TaskVelocity,
         dt: float | None = None,
     ) -> Phase:
-        """Advance phase from the pre-step pose ``T`` and executed body twist ``V``."""
+        """Advance phase from the pre-step state ``T`` and executed velocity ``V``."""
         mvf = self.mvf(T)
 
         den = _inner(mvf, mvf, self.weight)
@@ -241,10 +296,10 @@ class PMDS:
 
     @property
     def goal(self) -> TaskPosition:
-        """Final demonstrated pose (4, 4)."""
+        """Final demonstrated state."""
         return self.points[-1].copy()
 
     @property
     def reference(self) -> TaskPosition:
-        """Demonstrated pose (4, 4) at the current phase."""
+        """Demonstrated state at the current phase."""
         return self._phase_pose()

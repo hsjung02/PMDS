@@ -231,3 +231,27 @@ def test_update_phase_needs_the_tools_actual_signal(demo):
 
     with pytest.raises(ValueError, match="actual signal"):
         field.update_phase(poses[0], np.zeros(6), CONTROL_DT)
+
+
+def test_tool_pmds_supports_euclidean_space():
+    dt = 0.01
+    t = np.arange(101) * dt
+    pts_2d = np.stack([0.5 * t, np.zeros_like(t)], axis=1)
+    grip = (t >= 0.4).astype(float)
+
+    model = ToolPMDS(pts_2d, grip, discrete=True, dt=dt, k=5.0, k_s=5.0, projection_eps=1e-8, space="euclidean")
+    assert model.space == "euclidean" and model.dim == 2
+    model.reset(pts_2d[0])
+
+    x = pts_2d[0].copy()
+    for step in range(80):
+        v_cmd, g_cmd = model.gvf(x)
+        assert v_cmd.shape == (2,)
+        # Gripper delayed until t = 0.6 s
+        g_act = 0.0 if step * dt < 0.6 else g_cmd
+        model.update_phase(x, v_cmd, dt, signal=g_act)
+        x = x + v_cmd * dt
+
+    assert model.phase > model.tool_phase >= 0.4
+    assert model.phase - model.tool_phase < 1.0 / 5.0 + 1e-6
+
