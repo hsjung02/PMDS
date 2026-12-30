@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+title: "PMDS: Phase-Modulated Dynamical Systems and ToolPMDS"
+message: "If you use this software or the demonstration datasets, please cite the IEEE RA-L paper and this software release."
+type: software
+version: "1.0.0"
+date-released: "2026-12-30"
+license: MIT
+repository-code: "https://github.com/hsjung02/PMDS"
+url: "https://hsjung02.github.io/publications/pmds/"
+authors:
+  - family-names: Jung
+    given-names: Hyunseo
+    email: hsjung02@postech.ac.kr
+    affiliation: Pohang University of Science and Technology (POSTECH)
+  - family-names: Kim
+    given-names: Jonghyeok
+    email: sentojh@postech.ac.kr
+    affiliation: Pohang University of Science and Technology (POSTECH)
+  - family-names: Kim
+    given-names: Keehoon
+    email: khk@postech.ac.kr
+    affiliation: Pohang University of Science and Technology (POSTECH)
+preferred-citation:
+  type: article
+  title: "Learning Spatially Ambiguous Trajectories From Demonstrations via Phase-Modulated Dynamical Systems"
+  authors:
+    - family-names: Jung
+      given-names: Hyunseo
+    - family-names: Kim
+      given-names: Jonghyeok
+    - family-names: Kim
+      given-names: Keehoon
+  journal: "IEEE Robotics and Automation Letters"
+  year: 2026
+  volume: 11
+  issue: 11
+  start: 12663
+  end: 12670
+  doi: "10.1109/LRA.2026.3732892"

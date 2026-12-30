@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pmds"
+version = "1.0.0"
+description = "Phase-Modulated Dynamical Systems (PMDS) and ToolPMDS for SE(3) trajectory imitation and arm-tool coordination."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Hyunseo Jung", email = "hsjung02@postech.ac.kr" },
+    { name = "Jonghyeok Kim", email = "sentojh@postech.ac.kr" },
+    { name = "Keehoon Kim", email = "khk@postech.ac.kr" },
+]
+keywords = [
+    "robotics",
+    "learning-from-demonstration",
+    "dynamical-systems",
+    "path-following",
+    "SE3",
+    "PMDS",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Robotics",
+]
+dependencies = [
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+examples = [
+    "matplotlib>=3.7",
+]
+dev = [
+    "matplotlib>=3.7",
+    "pytest>=8.0",
+]
+
+[project.urls]
+Homepage = "https://hsjung02.github.io/publications/pmds/"
+Repository = "https://github.com/hsjung02/PMDS"
+Paper = "https://doi.org/10.1109/LRA.2026.3732892"
+Demo = "https://hsjung02.github.io/publications/pmds/#playground"
+
+[tool.setuptools.packages.find]
+include = ["pmds*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
