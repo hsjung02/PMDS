@@ -48,7 +48,7 @@ python examples/replay.py --demo threeturn
 | `PMDS` (`pmds/pmds.py`) | $SE(3)$ single-demonstration vector field, closest-pose initialization, executed-motion phase update, optional `set_reference_stop` | Reference implementation of the RA-L paper |
 | `ToolPMDS` (`pmds/tool_pmds.py`) | Independent arm/tool phases $(s(t), s_q(t))$, bidirectional coupling, discrete gripper & continuous spindle modes, no-tool mode | **Software extension** released after the paper (separate from the paper's experimental results) |
 | `demonstrations/` | Four recorded Panda trajectories (`spiral.npz`, `threeturn.npz`, `stopgo.npz`, `return.npz`) as `(N, 4, 4)` poses and `dt` | Recorded robot poses extracted from the benchmark demonstrations |
-| `examples/` & `tests/` | Replay, external hold/reversal vs. demonstrated pause, synthetic gripper delay & spindle slowdown, standalone pytest suite | Recorded Panda poses in `replay.py`/`intervention.py`; **synthetic** arm & tool signals in `gripper_delay.py`/`spindle_slowdown.py` |
+| `examples/` & `tests/` | Replay, external hold/reversal vs. demonstrated pause, synthetic gripper delay & spindle slowdown, quickstart notebook (`pmds_quickstart.ipynb`), standalone pytest suite | Recorded Panda poses in `replay.py`/`intervention.py`; **synthetic** arm & tool signals in `gripper_delay.py`/`spindle_slowdown.py` |
 
 ---
 
@@ -86,12 +86,14 @@ Implementation notes:
 - **`weight=None`** uses the $6 \times 6$ identity matrix. The benchmark replays explicitly pass `DEFAULT_SE3_WEIGHT = (1.0, 1.0, 1.0, 0.1, 0.1, 0.1)` ($W = \mathrm{diag}(1,1,1,0.1,0.1,0.1)$).
 - **`projection_eps=1e-2`** (default) is compared against the **squared** weighted tangent speed $\langle \mathrm{mvf}(t), \mathrm{mvf}(t) \rangle_W$. It governs both the perpendicular projection in `cvf` and the zero-tangent unit-rate continuation branch in `update_phase` (allowing phase to advance through demonstrated stops while freezing when externally held during motion).
 
-### 2. Replaying All Four Recorded Benchmarks & Interventions
+### 2. Replaying All Four Recorded Benchmarks, Interventions & Notebook
 
 ```bash
 python examples/replay.py --demo all --no-show
 python examples/intervention.py
 ```
+
+For an end-to-end interactive walkthrough covering custom $SE(3)$ trajectories, all four recorded Panda benchmarks, interventions, and `ToolPMDS`, open [`examples/pmds_quickstart.ipynb`](examples/pmds_quickstart.ipynb) in Jupyter or Google Colab.
 
 Ideal-execution numerical replay baseline (`dt = 2 ms`, $k = 1$, $W = \mathrm{diag}(1,1,1,0.1,0.1,0.1)$):
 
