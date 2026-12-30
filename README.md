@@ -60,7 +60,7 @@ for _ in range(400):
 
 ## ToolPMDS
 
-Couples arm phase $`s(t)`$ and tool phase $`s_q(t)`$ ($`k_s = 1.5\,\mathrm{s}^{-1}`$ default):
+`ToolPMDS` extends PMDS to coordinate a robot arm with a tool—either a **discrete** binary actuator (e.g., an open/close gripper) or a **continuous** actuator (e.g., a spindle velocity). The arm and tool each evolve along their demonstrations with independent phases $`s(t)`$ and $`s_q(t)`$, coupled bidirectionally ($`k_s = 1.5\,\mathrm{s}^{-1}`$ default):
 
 $$
 \begin{aligned}
@@ -69,10 +69,14 @@ $$
 \end{aligned}
 $$
 
+Each phase updates from actual feedback (`V_actual`, `signal=tool_actual`). When the tool is delayed or slowed, $`s_q(t)`$ lags and slows the arm via $`\alpha(t)`$; when the arm is held, the tool waits via $`\alpha_q(t)`$. Passing `signal=None` reduces `ToolPMDS` to `PMDS`.
+
 ```python
 from pmds import ToolPMDS
 
-field = ToolPMDS(poses, grip_signal, discrete=True, dt=0.01, k=5.0, k_s=5.0, projection_eps=1e-8)
+field = ToolPMDS(
+    poses, grip_signal, discrete=True, dt=0.01, k=5.0, k_s=5.0, projection_eps=1e-8
+)
 field.reset(poses[0])
 V_cmd, tool_cmd = field.gvf(T)
 field.update_phase(T, V_actual, dt_control, signal=tool_actual)
@@ -82,8 +86,6 @@ field.update_phase(T, V_actual, dt_control, signal=tool_actual)
 python examples/gripper_delay.py
 python examples/spindle_slowdown.py
 ```
-
-![ToolPMDS gripper delay](assets/gripper_delay.png)
 
 ## Citation & License
 
