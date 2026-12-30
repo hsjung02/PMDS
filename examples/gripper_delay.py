@@ -62,7 +62,7 @@ def make_synthetic_demo() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def simulate_gripper_delay(delay_until: float = 2.3) -> dict[str, np.ndarray]:
     """Simulate ToolPMDS when the gripper reports open (0) until ``delay_until`` seconds."""
     poses, grip, times = make_synthetic_demo()
-    field = ToolPMDS(
+    model = ToolPMDS(
         poses,
         grip,
         discrete=True,
@@ -71,7 +71,7 @@ def simulate_gripper_delay(delay_until: float = 2.3) -> dict[str, np.ndarray]:
         k_s=K_S,
         projection_eps=PROJECTION_EPS,
     )
-    field.reset(poses[0])
+    model.reset(poses[0])
 
     total_time = float(times[-1]) + 1.0
     steps = round(total_time / CONTROL_DT)
@@ -86,19 +86,19 @@ def simulate_gripper_delay(delay_until: float = 2.3) -> dict[str, np.ndarray]:
 
     for step in range(steps):
         t = step * CONTROL_DT
-        V_cmd, tool_cmd = field.gvf(T)
+        V_cmd, tool_cmd = model.gvf(T)
         # Actual reported gripper state stays 0 (open) until t = delay_until.
         tool_actual = 0.0 if t < delay_until else float(tool_cmd)
-        alpha, _ = field.rates
+        alpha, _ = model.rates
 
         t_hist[step] = t
-        s_hist[step] = field.phase
-        sq_hist[step] = field.tool_phase
+        s_hist[step] = model.phase
+        sq_hist[step] = model.tool_phase
         cmd_hist[step] = float(tool_cmd)
         act_hist[step] = tool_actual
         alpha_hist[step] = alpha
 
-        field.update_phase(T, V_cmd, CONTROL_DT, signal=tool_actual)
+        model.update_phase(T, V_cmd, CONTROL_DT, signal=tool_actual)
         T = T @ MatrixExp6(V_cmd * CONTROL_DT)
 
     return {

@@ -59,21 +59,21 @@ def make_synthetic_spindle_demo() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def simulate_spindle_slowdown() -> dict[str, np.ndarray | float]:
     """Run half-speed spindle execution during active turning, plus zero-signal regulation check."""
     poses, spindle, times = make_synthetic_spindle_demo()
-    field = ToolPMDS(poses, spindle, dt=DT, k=K, k_s=K_S, projection_eps=PROJECTION_EPS)
-    field.reset(poses[0])
+    model = ToolPMDS(poses, spindle, dt=DT, k=K, k_s=K_S, projection_eps=PROJECTION_EPS)
+    model.reset(poses[0])
 
     # Single-step exact rate check at mid-turn: actual = cmd / 2 => s_q_dot = alpha_q / 2
-    field.reset(poses[round((REACH + TURN / 2.0) / DT)])
-    T_mid = field.reference
-    _, cmd_mid = field.gvf(T_mid)
-    _, alpha_q_mid = field.rates
-    sq_before = field.tool_phase
-    field.update_phase(T_mid, np.zeros(6), CONTROL_DT, signal=0.5 * float(cmd_mid))
-    measured_sq_dot = (field.tool_phase - sq_before) / CONTROL_DT
+    model.reset(poses[round((REACH + TURN / 2.0) / DT)])
+    T_mid = model.reference
+    _, cmd_mid = model.gvf(T_mid)
+    _, alpha_q_mid = model.rates
+    sq_before = model.tool_phase
+    model.update_phase(T_mid, np.zeros(6), CONTROL_DT, signal=0.5 * float(cmd_mid))
+    measured_sq_dot = (model.tool_phase - sq_before) / CONTROL_DT
     expected_sq_dot = 0.5 * alpha_q_mid
 
     # Full run with half-speed spindle whenever demonstrated velocity is active
-    field.reset(poses[0])
+    model.reset(poses[0])
     total_time = float(times[-1]) + 1.0
     steps = round(total_time / CONTROL_DT)
     T = poses[0].copy()
@@ -88,24 +88,24 @@ def simulate_spindle_slowdown() -> dict[str, np.ndarray | float]:
 
     for step in range(steps):
         t = step * CONTROL_DT
-        V_cmd, sigma_cmd = field.gvf(T)
+        V_cmd, sigma_cmd = model.gvf(T)
         # Spindle runs at half speed when actively turning; add a brief drift perturbation at t in [0.2, 0.3] s.
         if 0.2 <= t < 0.3:
             sigma_actual = 1.5  # external angular velocity disturbance while demonstrated velocity is 0
-        elif field.tool_signal is not None and field.tool_signal**2 >= PROJECTION_EPS:
+        elif model.tool_signal is not None and model.tool_signal**2 >= PROJECTION_EPS:
             sigma_actual = 0.5 * float(sigma_cmd)
         else:
             sigma_actual = float(sigma_cmd)
 
         t_hist[step] = t
-        s_hist[step] = field.phase
-        sq_hist[step] = field.tool_phase
+        s_hist[step] = model.phase
+        sq_hist[step] = model.tool_phase
         cmd_hist[step] = float(sigma_cmd)
         act_hist[step] = sigma_actual
-        q_hist[step] = float(field.tool_variable)
-        qd_hist[step] = float(field.tool_reference)
+        q_hist[step] = float(model.tool_variable)
+        qd_hist[step] = float(model.tool_reference)
 
-        field.update_phase(T, V_cmd, CONTROL_DT, signal=sigma_actual)
+        model.update_phase(T, V_cmd, CONTROL_DT, signal=sigma_actual)
         T = T @ MatrixExp6(V_cmd * CONTROL_DT)
 
     return {

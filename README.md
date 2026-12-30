@@ -47,14 +47,14 @@ from pmds.geometry import MatrixExp6
 points = np.repeat(np.eye(4)[None], 201, axis=0)
 points[:, 0, 3] = np.linspace(0.0, 0.4, 201)
 
-field = PMDS(points, dt=0.01, k=2.0, weight=DEFAULT_SE3_WEIGHT)
+model = PMDS(points, dt=0.01, k=2.0, weight=DEFAULT_SE3_WEIGHT)
 T = points[0].copy()
-field.reset(T)
+model.reset(T)
 
 for _ in range(400):
-    V_cmd = field.gvf(T)
+    V_cmd = model.gvf(T)
     V_actual = V_cmd
-    field.update_phase(T, V_actual, 0.005)
+    model.update_phase(T, V_actual, 0.005)
     T = T @ MatrixExp6(V_actual * 0.005)
 ```
 
@@ -74,12 +74,12 @@ Each phase updates from actual feedback (`V_actual`, `signal=tool_actual`). When
 ```python
 from pmds import ToolPMDS
 
-field = ToolPMDS(
+model = ToolPMDS(
     poses, grip_signal, discrete=True, dt=0.01, k=5.0, k_s=5.0, projection_eps=1e-8
 )
-field.reset(poses[0])
-V_cmd, tool_cmd = field.gvf(T)
-field.update_phase(T, V_actual, dt_control, signal=tool_actual)
+model.reset(poses[0])
+V_cmd, tool_cmd = model.gvf(T)
+model.update_phase(T, V_actual, dt_control, signal=tool_actual)
 ```
 
 ```bash

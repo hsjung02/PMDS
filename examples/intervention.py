@@ -36,10 +36,10 @@ def _load(name: str) -> tuple[np.ndarray, float]:
 def run_threeturn_intervention() -> dict[str, np.ndarray]:
     """Hold THREETURN still (4.0-6.0 s), reverse it (9.0-11.0 s), then release."""
     points, dt = _load("threeturn")
-    field = PMDS(points, dt=dt, k=1.0, weight=DEFAULT_SE3_WEIGHT)
-    field.reset(points[0])
+    model = PMDS(points, dt=dt, k=1.0, weight=DEFAULT_SE3_WEIGHT)
+    model.reset(points[0])
 
-    total_time = float(field.duration) + 6.5
+    total_time = float(model.duration) + 6.5
     steps = int(round(total_time / dt))
     T = points[0].copy()
 
@@ -49,29 +49,29 @@ def run_threeturn_intervention() -> dict[str, np.ndarray]:
 
     for i in range(steps):
         t = i * dt
-        V_cmd = field.gvf(T)
+        V_cmd = model.gvf(T)
         if 4.0 <= t < 6.0:
             V_actual = np.zeros(6)
         elif 9.0 <= t < 11.0:
-            V_actual = -0.6 * field.mvf(T)
+            V_actual = -0.6 * model.mvf(T)
         else:
             V_actual = V_cmd
 
         times[i] = t
-        phases[i] = field.phase
+        phases[i] = model.phase
         speeds[i] = float(np.linalg.norm(V_actual[:3]))
 
-        field.update_phase(T, V_actual, dt)
+        model.update_phase(T, V_actual, dt)
         T = T @ MatrixExp6(V_actual * dt)
 
-    return {"times": times, "phases": phases, "speeds": speeds, "duration": field.duration}
+    return {"times": times, "phases": phases, "speeds": speeds, "duration": model.duration}
 
 
 def run_stopgo_dwell() -> dict[str, np.ndarray]:
     """Replay STOPGO without intervention to observe phase advancing through the dwell."""
     points, dt = _load("stopgo")
-    field = PMDS(points, dt=dt, k=1.0, weight=DEFAULT_SE3_WEIGHT)
-    field.reset(points[0])
+    model = PMDS(points, dt=dt, k=1.0, weight=DEFAULT_SE3_WEIGHT)
+    model.reset(points[0])
 
     steps = len(points)
     T = points[0].copy()
@@ -82,15 +82,15 @@ def run_stopgo_dwell() -> dict[str, np.ndarray]:
     mvf_sq = np.empty(steps, dtype=float)
 
     for i in range(steps):
-        mvf = field.mvf(T)
-        V_cmd = field.gvf(T)
+        mvf = model.mvf(T)
+        V_cmd = model.gvf(T)
         times[i] = i * dt
-        phases[i] = field.phase
+        phases[i] = model.phase
         lin_speeds[i] = float(np.linalg.norm(V_cmd[:3]))
-        mvf_sq[i] = float(mvf.T @ field.weight @ mvf)
+        mvf_sq[i] = float(mvf.T @ model.weight @ mvf)
 
         if i < steps - 1:
-            field.update_phase(T, V_cmd, dt)
+            model.update_phase(T, V_cmd, dt)
             T = T @ MatrixExp6(V_cmd * dt)
 
     return {
@@ -98,8 +98,8 @@ def run_stopgo_dwell() -> dict[str, np.ndarray]:
         "phases": phases,
         "lin_speeds": lin_speeds,
         "mvf_sq": mvf_sq,
-        "eps": field.projection_eps,
-        "duration": field.duration,
+        "eps": model.projection_eps,
+        "duration": model.duration,
     }
 
 

@@ -32,11 +32,11 @@ class PMDS:
 
     Typical control loop::
 
-        field.reset(T0)
+        model.reset(T0)
         for step in ...:
-            V_cmd = field.gvf(T)
+            V_cmd = model.gvf(T)
             # Execute motion on the robot / simulator to obtain actual body twist V_actual
-            field.update_phase(T, V_actual, dt_control)
+            model.update_phase(T, V_actual, dt_control)
     """
 
     def __init__(

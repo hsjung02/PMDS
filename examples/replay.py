@@ -37,8 +37,8 @@ def replay_demo(
     weight=DEFAULT_SE3_WEIGHT,
 ) -> dict[str, np.ndarray | float]:
     """Run an ideal-execution numerical replay of a demonstration."""
-    field = PMDS(points, dt=dt, k=k, weight=weight)
-    field.reset(points[0])
+    model = PMDS(points, dt=dt, k=k, weight=weight)
+    model.reset(points[0])
 
     n = len(points)
     T = points[0].copy()
@@ -48,13 +48,13 @@ def replay_demo(
     phases = np.empty(n, dtype=float)
 
     for i in range(n):
-        V_cmd = field.gvf(T)
+        V_cmd = model.gvf(T)
         poses[i] = T
         commands[i] = V_cmd
-        phases[i] = field.phase
+        phases[i] = model.phase
         if i < n - 1:
             # Ideal execution: realized body twist equals commanded twist.
-            field.update_phase(T, V_cmd, dt)
+            model.update_phase(T, V_cmd, dt)
             T = T @ MatrixExp6(V_cmd * dt)
 
     pos_err_mm = np.linalg.norm(poses[:, :3, 3] - points[:, :3, 3], axis=1) * 1000.0
@@ -64,8 +64,8 @@ def replay_demo(
         "commands": commands,
         "phases": phases,
         "pos_err_mm": pos_err_mm,
-        "duration": float(field.duration),
-        "final_phase": float(field.phase),
+        "duration": float(model.duration),
+        "final_phase": float(model.phase),
         "end_err_mm": float(pos_err_mm[-1]),
     }
 
