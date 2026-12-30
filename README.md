@@ -83,7 +83,7 @@ for _ in range(400):
 ```
 
 Implementation notes:
-- **`weight=None`** uses the $6 \times 6$ identity matrix. The benchmark replays explicitly pass `DEFAULT_SE3_WEIGHT = (1.0, 1.0, 1.0, 0.1, 0.1, 0.1)` ($W = \mathrm{diag}(1,1,1,0.1,0.1,0.1)$).
+- **`weight=None`** uses the $6 \times 6$ identity matrix. The benchmark replays explicitly pass `DEFAULT_SE3_WEIGHT = (1.0, 1.0, 1.0, 0.1, 0.1, 0.1)` ($`W = \mathrm{diag}(1,1,1,0.1,0.1,0.1)`$).
 - **`projection_eps=1e-2`** (default) is compared against the **squared** weighted tangent speed $\langle \mathrm{mvf}(t), \mathrm{mvf}(t) \rangle_W$. It governs both the perpendicular projection in `cvf` and the zero-tangent unit-rate continuation branch in `update_phase` (allowing phase to advance through demonstrated stops while freezing when externally held during motion).
 
 ### 2. Replaying All Four Recorded Benchmarks, Interventions & Notebook
@@ -95,7 +95,7 @@ python examples/intervention.py
 
 For an end-to-end interactive walkthrough covering custom $SE(3)$ trajectories, all four recorded Panda benchmarks, interventions, and `ToolPMDS`, open [`examples/pmds_quickstart.ipynb`](examples/pmds_quickstart.ipynb) in Jupyter or Google Colab.
 
-Ideal-execution numerical replay baseline (`dt = 2 ms`, $k = 1$, $W = \mathrm{diag}(1,1,1,0.1,0.1,0.1)$):
+Ideal-execution numerical replay baseline (`dt = 2 ms`, $`k = 1`$, $`W = \mathrm{diag}(1,1,1,0.1,0.1,0.1)`$):
 
 | Benchmark | Samples | Duration (s) | Endpoint position error (mm) |
 | --- | ---: | ---: | ---: |
@@ -114,15 +114,17 @@ Ideal-execution numerical replay baseline (`dt = 2 ms`, $k = 1$, $W = \mathrm{di
 
 `ToolPMDS` assigns separate phases to the end effector, $s(t)$, and the tool, $s_q(t)$ (both in demonstration seconds, clipped to $[0, T]$). With default nominal rates of $1$, their nominal progression rates are coupled bidirectionally:
 
-$$\begin{aligned}
+$$
+\begin{aligned}
 \alpha(t) &= 1 - k_s\bigl(s(t) - s_q(t)\bigr), \\
 \alpha_q(t) &= 1 + k_s\bigl(s(t) - s_q(t)\bigr),
-\end{aligned}$$
+\end{aligned}
+$$
 
-with default coupling gain $k_s = 1.5\,\mathrm{s}^{-1}$. When the arm leads the tool, $\alpha(t)$ decreases while $\alpha_q(t)$ increases, and vice versa.
+with default coupling gain $`k_s = 1.5\,\mathrm{s}^{-1}`$. When the arm leads the tool, $`\alpha(t)`$ decreases while $`\alpha_q(t)`$ increases, and vice versa.
 
-- **Discrete tool** (`discrete=True`, e.g., a binary 0/1 gripper): commands $\sigma_{\mathrm{cmd}}(t) = \sigma_d(s_q(t))$. Tool phase advances at $\dot{s}_q(t) = \alpha_q(t)$ only when the reported actual state matches the command; otherwise $\dot{s}_q(t) = 0$.
-- **Continuous tool** (`discrete=False`, e.g., a spindle angular velocity): when $\sigma_d(s_q)^2 \ge \varepsilon$, commands $\sigma_{\mathrm{cmd}}(t) = \alpha_q(t)\,\sigma_d(s_q)$ and updates $\dot{s}_q(t) = \sigma_{\mathrm{actual}} / \sigma_d(s_q)$. When $\sigma_d(s_q)^2 < \varepsilon$, regulates the cumulative variable $q(t) = \int \sigma\,\mathrm{d}t$ toward $q_d(s_q)$ via $\sigma_{\mathrm{cmd}} = k\bigl(q_d(s_q) - q\bigr)$ with $\dot{s}_q(t) = \alpha_q(t)$.
+- **Discrete tool** (`discrete=True`, e.g., a binary 0/1 gripper): commands $`\sigma_{\mathrm{cmd}}(t) = \sigma_d(s_q(t))`$. Tool phase advances at $`\dot{s}_q(t) = \alpha_q(t)`$ only when the reported actual state matches the command; otherwise $`\dot{s}_q(t) = 0`$.
+- **Continuous tool** (`discrete=False`, e.g., a spindle angular velocity): when $`\sigma_d(s_q)^2 \ge \varepsilon`$, commands $`\sigma_{\mathrm{cmd}}(t) = \alpha_q(t)\,\sigma_d(s_q)`$ and updates $`\dot{s}_q(t) = \sigma_{\mathrm{actual}} / \sigma_d(s_q)`$. When $`\sigma_d(s_q)^2 < \varepsilon`$, regulates the cumulative variable $`q(t) = \int \sigma\,\mathrm{d}t`$ toward $`q_d(s_q)`$ via $`\sigma_{\mathrm{cmd}} = k\bigl(q_d(s_q) - q\bigr)`$ with $`\dot{s}_q(t) = \alpha_q(t)`$.
 - **No-tool mode** (`signal=None`): reduces identically to `PMDS` and returns `None` for the tool command.
 - **Full interface**: supports explicit `reset(phase=...)`, per-interval external `reference=(T_d, V_d)` (pass the identical reference to both `gvf` and `update_phase`), independent `nominal_rate` / `tool_nominal_rate`, and `full_contraction=True`.
 
