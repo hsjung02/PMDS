@@ -7,7 +7,7 @@
 [![Code: MIT](https://img.shields.io/badge/Code-MIT-yellow)](LICENSE)
 [![Data: CC BY 4.0](https://img.shields.io/badge/Data-CC%20BY%204.0-yellow)](demonstrations/README.md)
 
-NumPy implementation of **PMDS** (Phase-Modulated Dynamical Systems) and **ToolPMDS**.
+Official Implementation of "Learning Spatially Ambiguous Trajectories From Demonstrations via Phase-Modulated Dynamical Systems" (RA-L 2026).
 
 ## Install
 
